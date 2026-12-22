@@ -1,0 +1,19 @@
+# build output
+dist/
+build/
+*.part
+*.app
+*.exe
+*.syso
+fyne_metadata_init.go
+/dvrcli
+/DVR-Stream-Rescue
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# never commit real footage
+*.swf
+*.mp4
