@@ -1,0 +1,87 @@
+name: Release
+# Push a tag like v1.0.0 (or publish a release for it) to build the binaries,
+# generate SHA256SUMS.txt and attach everything to the GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go install fyne.io/tools/cmd/fyne@v1.7.5
+      - name: Package
+        shell: bash
+        run: |
+          export CGO_LDFLAGS="-static"
+          "$(go env GOPATH)/bin/fyne" package --os windows --release --name DVR-Stream-Rescue --icon Icon.png
+          mkdir dist && mv DVR-Stream-Rescue.exe dist/DVR-Stream-Rescue-windows-x64.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/* }
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: bash scripts/build-mac.sh
+      - run: ditto -c -k --keepParent "dist/DVR-Stream-Rescue.app" dist/DVR-Stream-Rescue-macos-universal.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: dist/*.zip }
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev xorg-dev
+      - run: |
+          mkdir dist
+          go build -trimpath -ldflags "-s -w" -o DVR-Stream-Rescue .
+          tar -czf dist/DVR-Stream-Rescue-linux-x64.tar.gz DVR-Stream-Rescue
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/* }
+
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build dvrcli for all platforms (no cgo needed)
+        run: |
+          mkdir dist
+          for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" \
+              -o "dist/dvrcli-$os-$arch$ext" ./cmd/dvrcli
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: cli, path: dist/* }
+
+  publish:
+    needs: [windows, macos, linux, cli]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Generate SHA256SUMS.txt
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      # Works both for a tag push (creates the release) and for a release
+      # published in the web UI (which already created it — assets are added to it).
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
