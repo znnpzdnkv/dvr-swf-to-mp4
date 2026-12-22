@@ -1,0 +1,17 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # The core packages and the CLI need no cgo or graphics libraries.
+      - run: CGO_ENABLED=0 go vet ./internal/i18n ./internal/parser ./internal/muxer ./internal/processor ./cmd/dvrcli
+      - run: CGO_ENABLED=0 go test ./internal/i18n ./internal/parser ./internal/muxer ./internal/processor
